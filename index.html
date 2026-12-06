@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회의 도우미</title>
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-view="plan">
+
+<header class="top">
+  <div class="top-inner">
+    <span class="brand">회의 도우미</span>
+    <nav class="steps" aria-label="회의 단계">
+      <button type="button" data-view="plan"><span class="n">1</span>설계</button>
+      <button type="button" data-view="run"><span class="n">2</span>진행</button>
+      <button type="button" data-view="wrap"><span class="n">3</span>정리</button>
+    </nav>
+    <span id="saveState" class="save-state" role="status"></span>
+    <button type="button" id="historyBtn" class="ghost small">지난 회의</button>
+    <button type="button" id="newBtn" class="ghost small">새 회의</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- 1. 설계 -->
+  <section id="view-plan" class="page">
+    <h1>회의 설계</h1>
+    <p class="lede">회의 전에 5분. 목적과 목표를 한 문장씩 적습니다.</p>
+
+    <div class="field">
+      <label for="f-title"><span class="lab">회의명</span></label>
+      <input id="f-title" type="text" autocomplete="off" placeholder="예: 신제품 출시일 확정 회의">
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label for="f-date"><span class="lab">날짜</span></label>
+        <input id="f-date" type="date">
+      </div>
+      <div class="field">
+        <label for="f-place"><span class="lab">장소</span></label>
+        <input id="f-place" type="text" autocomplete="off" placeholder="선택">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="f-purpose"><span class="lab">목적</span><span class="sub">왜 모이나요?</span></label>
+      <textarea id="f-purpose" rows="2" placeholder="예: 출시 일정이 팀마다 달라 하나로 맞춰야 합니다"></textarea>
+    </div>
+
+    <div class="field">
+      <label for="f-goal"><span class="lab">목표</span><span class="sub">어떤 결과물이 나오면 회의를 끝내나요?</span></label>
+      <textarea id="f-goal" rows="2" placeholder="예: 출시일을 9월과 10월 중 하나로 결정한다"></textarea>
+      <p id="goalHint" class="hint" aria-live="polite"></p>
+    </div>
+
+    <fieldset class="field">
+      <legend><span class="lab">결정 방식</span><span class="sub">회의 시작 때 참석자에게 알려 주세요.</span></legend>
+      <div class="seg-ctl" role="radiogroup">
+        <label><input type="radio" name="method" value="합의"><span>합의</span></label>
+        <label><input type="radio" name="method" value="의사결정자 결정"><span>의사결정자 결정</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label for="f-decider"><span class="lab">의사결정자</span><span class="sub">한 명만 적습니다.</span></label>
+      <input id="f-decider" type="text" autocomplete="off" placeholder="예: 박 팀장">
+      <p id="deciderHint" class="hint" aria-live="polite"></p>
+    </div>
+
+    <div class="field">
+      <div class="lab-row"><span class="lab">시간 배분</span><span id="totalMin" class="total"></span></div>
+      <div id="plan-bar" class="bar bar-plan" aria-hidden="true"></div>
+      <ul id="phaseList" class="phase-list"></ul>
+      <p id="phaseHint" class="hint" aria-live="polite"></p>
+    </div>
+
+    <div class="cta-row">
+      <button type="button" id="toRun" class="btn-primary">진행 화면으로</button>
+      <p id="toRunHint" class="hint"></p>
+    </div>
+  </section>
+
+  <!-- 2. 진행 -->
+  <section id="view-run" class="page page-run" hidden>
+    <div id="run-empty" class="empty" hidden>
+      <h1>목적과 목표가 아직 없어요</h1>
+      <p>설계 화면에서 한 문장씩 적으면 진행 화면이 열립니다.</p>
+      <button type="button" class="btn-primary" data-goto="plan">설계로 가기</button>
+    </div>
+
+    <div id="run-main">
+      <div class="brief">
+        <p class="brief-lab">목표</p>
+        <p id="runGoal" class="goal"></p>
+        <p id="runMeta" class="meta"></p>
+      </div>
+
+      <div id="run-bar" class="bar bar-run" aria-hidden="true"></div>
+
+      <div class="clock-wrap">
+        <p id="phaseName" class="phase-name"></p>
+        <p id="clock" class="clock" role="timer" aria-live="off">00:00</p>
+        <p id="phaseGuide" class="phase-guide"></p>
+      </div>
+
+      <p id="overtime" class="overtime" role="status" hidden></p>
+
+      <div class="controls">
+        <button type="button" id="toggleBtn" class="btn-primary big">회의 시작</button>
+        <button type="button" id="nextBtn" class="btn-secondary big">다음 단계</button>
+      </div>
+      <p class="reset-row"><button type="button" id="resetTimer" class="link">타이머 처음부터</button></p>
+
+      <h2 class="notes-title">막혔나요?</h2>
+      <p class="notes-sub">상황을 누르면 먼저 할 일과 한마디가 나옵니다.</p>
+      <div id="notes" class="notes"></div>
+    </div>
+  </section>
+
+  <!-- 3. 정리 -->
+  <section id="view-wrap" class="page" hidden>
+    <h1>회의 정리</h1>
+    <p class="lede">회의가 끝나기 5분 전부터, 위에서 아래로 따라가며 말하고 적습니다.</p>
+
+    <ol class="routine">
+
+      <li class="step" data-step="decide">
+        <div class="step-head"><h2>결정 사항 요약</h2><span class="time">1분</span></div>
+        <p class="say" data-say="decide"></p>
+        <div id="decisions" class="list"></div>
+        <button type="button" class="add" data-add="decisions">결정 추가</button>
+        <label class="chk"><input type="checkbox" data-routine="0"> 회의에서 말했어요</label>
+      </li>
+
+      <li class="step" data-step="defer">
+        <div class="step-head"><h2>보류 사항 확인</h2><span class="time">30초</span></div>
+        <p class="say" data-say="defer"></p>
+        <div id="deferred" class="list"></div>
+        <button type="button" class="add" data-add="deferred">보류 추가</button>
+        <label class="chk"><input type="checkbox" data-routine="1"> 회의에서 말했어요</label>
+      </li>
+
+      <li class="step" data-step="action">
+        <div class="step-head"><h2>Action Item 확인</h2><span class="time">2분</span></div>
+        <p class="say" data-say="action"></p>
+        <p class="rule">할 일은 동사로 끝내고, 담당자는 한 명, 기한은 날짜와 시각으로 적습니다. What → Who → When 순서로 정합니다.</p>
+        <div id="actions" class="list"></div>
+        <button type="button" class="add" data-add="actions">Action Item 추가</button>
+        <label class="chk"><input type="checkbox" data-routine="2"> 회의에서 말했어요</label>
+      </li>
+
+      <li class="step" data-step="missing">
+        <div class="step-head"><h2>빠진 것 확인</h2><span class="time">30초</span></div>
+        <p class="say" data-say="missing"></p>
+        <label class="chk"><input type="checkbox" data-routine="3"> 회의에서 말했어요</label>
+      </li>
+
+      <li class="step" data-step="next">
+        <div class="step-head"><h2>다음 일정과 공유</h2><span class="time">30초</span></div>
+        <p class="say" data-say="next"></p>
+        <div class="row2">
+          <div class="field">
+            <label for="f-nextCheck"><span class="lab">점검 일시</span></label>
+            <input id="f-nextCheck" type="datetime-local">
+          </div>
+          <div class="field">
+            <label for="f-nextMeeting"><span class="lab">다음 회의</span></label>
+            <input id="f-nextMeeting" type="text" autocomplete="off" placeholder="예: 12/12 오후 2시">
+          </div>
+        </div>
+        <label class="chk"><input type="checkbox" data-routine="4"> 회의에서 말했어요</label>
+      </li>
+
+      <li class="step" data-step="roti">
+        <div class="step-head"><h2>회의 평가</h2><span class="time">30초</span></div>
+        <p class="say" data-say="roti"></p>
+        <div id="rotiBtns" class="roti" role="radiogroup" aria-label="회의 평가 점수"></div>
+        <p id="rotiLabel" class="roti-label" aria-live="polite"></p>
+        <div class="field">
+          <label for="f-rotiNote"><span class="lab">개선점 한 줄</span></label>
+          <input id="f-rotiNote" type="text" autocomplete="off">
+          <p id="rotiPrompt" class="hint" hidden>3점 이하예요. 무엇이 있었으면 4점이 되었을까요?</p>
+        </div>
+        <label class="chk"><input type="checkbox" data-routine="5"> 회의에서 말했어요</label>
+      </li>
+    </ol>
+
+    <section class="result" aria-labelledby="resultTitle">
+      <h2 id="resultTitle">결과 공유</h2>
+      <p class="lede">회의 후 24시간 안에 보냅니다.</p>
+      <div id="resultBody"></div>
+      <button type="button" id="copyBtn" class="btn-primary">메일 내용 복사</button>
+    </section>
+  </section>
+</main>
+
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="sheet-body">
+    <h2 id="sheetTitle"></h2>
+    <dl>
+      <dt>먼저 할 일</dt><dd id="sheetFirst"></dd>
+      <dt>쓸 스킬</dt><dd id="sheetSkill"></dd>
+    </dl>
+    <p class="sheet-say-lab">이렇게 말해 보세요</p>
+    <blockquote id="sheetSay"></blockquote>
+    <button type="button" id="sheetClose" class="btn-ink">닫기</button>
+  </div>
+</dialog>
+
+<dialog id="history" class="plain" aria-labelledby="historyTitle">
+  <div class="sheet-body">
+    <h2 id="historyTitle">지난 회의</h2>
+    <p id="historyState" class="save-state"></p>
+    <div id="historyList" class="hlist"></div>
+    <button type="button" id="historyClose" class="btn-ink">닫기</button>
+  </div>
+</dialog>
+
+<p id="live" class="sr-only" aria-live="polite"></p>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

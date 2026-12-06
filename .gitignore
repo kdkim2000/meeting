@@ -1,0 +1,39 @@
+# 사용자의 실제 회의 내용이 들어 있는 DB (서버 첫 실행 때 자동 생성)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# 의존성 (현재는 외부 패키지가 없지만, 추가될 때를 대비)
+node_modules/
+
+# 로그
+*.log
+npm-debug.log*
+
+# 환경 변수·비밀 값
+.env
+.env.*
+!.env.example
+
+# Claude Code 개인 설정 (CLAUDE.md는 프로젝트 문서이므로 커밋한다)
+.claude/settings.local.json
+
+# Obsidian 동기화 기록
+.sync-manifest.json
+
+# 운영체제·편집기 파일
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# 임시 테스트 파일
+_t.html
+_s.html
