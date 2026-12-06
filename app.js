@@ -66,10 +66,72 @@ function save(force = true) {
   scheduleDb();
 }
 
-/* ---------- DB 저장 (서버가 있을 때만) ---------- */
-let dbOn = false;       // 서버(API)에 연결되었는가
+/* ---------- 저장소: 서버(SQLite)가 있으면 서버, 없으면 이 브라우저 ---------- */
+const AKEY = 'meeting-helper-archive-v1'; // 서버 없이 쓸 때 "지난 회의"를 담는 곳
+let mode = 'local';     // 'server' | 'local'
 let dbSent = '';        // 마지막으로 보낸(또는 보내는 중인) 내용
 let dbTimer = null;
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const readArchive = () => { try { return JSON.parse(localStorage.getItem(AKEY)) || {}; } catch (e) { return {}; } };
+
+const store = {
+  async list() {
+    if (mode === 'server') {
+      const r = await fetch('api/meetings', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }
+    return Object.values(readArchive())
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((m) => ({
+        id: m.id, title: m.title, date: m.date, goal: m.goal, roti: m.roti, updated_at: m.updated_at,
+        action_count: m.actions.length
+      }));
+  },
+  async get(id) {
+    if (mode === 'server') {
+      const r = await fetch('api/meetings/' + encodeURIComponent(id), { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }
+    const m = readArchive()[id];
+    if (!m) throw new Error('404');
+    return m;
+  },
+  async put(id, body) {
+    if (mode === 'server') {
+      const r = await fetch('api/meetings/' + encodeURIComponent(id), { method: 'PUT', headers: JSON_HEADERS, body });
+      if (!r.ok) throw new Error(r.status);
+      return;
+    }
+    const doc = JSON.parse(body);
+    const all = readArchive();
+    all[id] = Object.assign({}, doc, {
+      id,
+      decisions: doc.decisions.map((t) => t.trim()).filter(Boolean),
+      deferred: doc.deferred.map((t) => t.trim()).filter(Boolean),
+      actions: doc.actions.filter((a) => a.what.trim()),
+      updated_at: new Date().toISOString()
+    });
+    Object.keys(all) // 최근 100건만 보관
+      .sort((x, y) => all[y].updated_at.localeCompare(all[x].updated_at))
+      .slice(100).forEach((k) => { delete all[k]; });
+    localStorage.setItem(AKEY, JSON.stringify(all));
+  },
+  async del(id) {
+    if (mode === 'server') {
+      const r = await fetch('api/meetings/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (!r.ok) throw new Error(r.status);
+      return;
+    }
+    const all = readArchive();
+    delete all[id];
+    localStorage.setItem(AKEY, JSON.stringify(all));
+  }
+};
+
+const savedText = () => (mode === 'server' ? 'DB에 저장됨' : '이 브라우저에 저장됨');
 
 function dbPayload() {
   return JSON.stringify({
@@ -92,7 +154,6 @@ function setSaveState(text, bad) {
 const hasContent = () => !!(S.title.trim() || S.purpose.trim() || S.goal.trim()); // 빈 회의는 저장하지 않음
 
 function scheduleDb() {
-  if (!dbOn) return;
   if (!hasContent()) return;
   const body = dbPayload();
   if (body === dbSent) return;
@@ -103,29 +164,29 @@ function scheduleDb() {
 
 async function pushDb(body) {
   try {
-    const r = await fetch('/api/meetings/' + encodeURIComponent(S.id), {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body
-    });
-    if (!r.ok) throw new Error(r.status);
+    await store.put(S.id, body);
     dbSent = body;
-    setSaveState('DB에 저장됨');
+    setSaveState(savedText());
   } catch (e) {
-    setSaveState('저장 안 됨 — 서버가 켜져 있는지 확인하세요', true);
+    setSaveState(mode === 'server'
+      ? '저장 안 됨 — 서버가 켜져 있는지 확인하세요'
+      : '저장 안 됨 — 브라우저 저장 공간을 확인하세요', true);
     dbSent = ''; // 다음 변경 때 다시 시도
   }
 }
 
-async function probeDb() {
+async function probeServer() {
   try {
-    const r = await fetch('/api/meetings', { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    dbOn = true;
-    setSaveState('DB에 저장됨');
-    scheduleDb();
+    const r = await fetch('api/meetings', { cache: 'no-store' });
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !type.includes('application/json')) throw new Error('no api');
+    mode = 'server';
   } catch (e) {
-    dbOn = false;
-    setSaveState('서버 없이 실행 중 — 이 브라우저에만 저장됩니다');
+    mode = 'local';
   }
+  dbSent = '';
+  setSaveState(savedText());
+  scheduleDb();
 }
 
 /* ---------- 지난 회의 ---------- */
@@ -133,17 +194,13 @@ async function openHistory() {
   const dlg = document.getElementById('history');
   const list = document.getElementById('historyList');
   if (!dlg.open) dlg.showModal();
-  if (!dbOn) {
-    list.innerHTML = '<p class="hint">서버가 실행 중이 아니라 지난 회의를 불러올 수 없어요. 터미널에서 <code>npm start</code>로 실행한 뒤 <code>http://localhost:8000</code>으로 접속하세요.</p>';
-    return;
-  }
   list.innerHTML = '<p class="hint">불러오는 중…</p>';
   try {
     if (hasContent() && dbSent !== dbPayload()) { clearTimeout(dbTimer); await pushDb(dbPayload()); } // 지금 회의도 목록에 보이게
-    const r = await fetch('/api/meetings', { cache: 'no-store' });
-    const rows = await r.json();
+    const rows = await store.list();
     if (!rows.length) { list.innerHTML = '<p class="hint">저장된 회의가 아직 없어요. 회의명이나 목표를 적으면 자동으로 저장됩니다.</p>'; return; }
-    list.innerHTML = rows.map((m) => `
+    const note = mode === 'server' ? '' : '<p class="hint">이 브라우저에 저장된 회의예요. 다른 브라우저나 기기에서는 보이지 않습니다.</p>';
+    list.innerHTML = note + rows.map((m) => `
       <div class="hrow">
         <div class="hinfo">
           <p class="htitle">${esc(m.title || '제목 없음')}${m.id === S.id ? ' <span class="cur">작성 중</span>' : ''}</p>
@@ -162,9 +219,7 @@ async function openHistory() {
 
 async function openMeeting(id) {
   try {
-    const r = await fetch('/api/meetings/' + encodeURIComponent(id), { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    const doc = await r.json();
+    const doc = await store.get(id);
     clearTimeout(dbTimer);
     const next = Object.assign(fresh(), doc);
     if (!next.decisions.length) next.decisions = [''];
@@ -185,8 +240,7 @@ async function openMeeting(id) {
 async function deleteMeeting(id) {
   if (!confirm('이 회의를 삭제할까요? 되돌릴 수 없어요.')) return;
   try {
-    const r = await fetch('/api/meetings/' + encodeURIComponent(id), { method: 'DELETE' });
-    if (!r.ok) throw new Error(r.status);
+    await store.del(id);
     if (id === S.id) { S = fresh(); dbSent = ''; save(); $('#notes').innerHTML = ''; fillPlan(); setView('plan'); }
     openHistory();
   } catch (e) {
@@ -655,10 +709,7 @@ wrap.addEventListener('click', (e) => {
 $('#copyBtn').addEventListener('click', copyMail);
 
 $('#newBtn').addEventListener('click', () => {
-  const msg = dbOn
-    ? '새 회의를 시작할까요? 지금 회의는 "지난 회의"에 저장되어 있어요.'
-    : '지금 회의 내용을 지우고 새로 시작할까요? 서버 없이 실행 중이라 지운 내용은 복구할 수 없어요.';
-  if (!confirm(msg)) return;
+  if (!confirm('새 회의를 시작할까요? 지금 회의는 "지난 회의"에 저장되어 있어요.')) return;
   clearTimeout(dbTimer);
   S = fresh();
   dbSent = '';
@@ -683,5 +734,5 @@ window.addEventListener('beforeunload', () => save());
 /* ---------- 시작 ---------- */
 fillPlan();
 setView(S.view);
-probeDb();
+probeServer();
 })();

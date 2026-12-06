@@ -64,13 +64,21 @@
 | `DELETE /api/meetings/:id` | 삭제 |
 
 - 서버는 `127.0.0.1`에만 열고, 다른 사이트의 요청(`Origin` 불일치)과 JSON이 아닌 쓰기 요청은 거절한다.
-- 서버가 없으면(`index.html`을 직접 열면) 앱은 그대로 동작하고 `localStorage`에만 저장한다. 이때 "지난 회의"는 쓸 수 없고, 상단에 그 사실을 표시한다.
+- 서버가 없으면(`index.html`을 직접 열거나 GitHub Pages) 앱은 같은 화면·같은 기능으로 동작하고, 회의 전체를 브라우저 `localStorage`(키 `meeting-helper-archive-v1`, 최근 100건)에 저장한다. "지난 회의"도 그 안에서 동작한다. 서버 DB와 브라우저 보관함은 **서로 합치지 않는다**.
+- 서버 유무는 시작할 때 `GET api/meetings`가 JSON으로 응답하는지로 판단한다(상대 경로 사용 — 정적 호스팅의 HTML 응답은 서버로 보지 않는다). 상단에 "DB에 저장됨" 또는 "이 브라우저에 저장됨"을 표시한다.
+
+## 배포 (GitHub Pages)
+
+- 주소: `https://kdkim2000.github.io/meeting/`. `main`에 푸시하면 `.github/workflows/pages.yml`이 `index.html`, `styles.css`, `app.js`, `data.js`만 골라 배포한다. `server.js`, `data/`, 문서는 올리지 않는다.
+- Pages에는 서버가 없으므로 브라우저 저장 모드로 동작한다. 서버 전용 기능을 프런트엔드에 추가할 때는 **서버가 없어도 앱이 깨지지 않게** 한다.
+- 파일 경로는 **상대 경로**만 쓴다(`/app.js`처럼 `/`로 시작하는 경로 금지). 하위 경로(`/meeting/`)에서 열리기 때문이다.
+- 저장소 설정(Settings → Pages → Source: GitHub Actions)은 사람이 한 번 해 줘야 한다.
 
 ## 기술 선택 (초기값, 바꿔도 된다)
 
 - 프런트엔드는 순수 HTML/CSS/JS, 빌드 단계 없음.
 - 서버는 Node.js(22.13 이상)의 내장 모듈만 사용한다: `http`, `node:sqlite`. `npm install`이 필요 없다. 실행은 `npm start`(= `node server.js`), 기본 주소 `http://localhost:8000`(`PORT`로 변경).
-- 임시 상태는 브라우저 `localStorage`, 회의 주요 내용은 SQLite.
+- 임시 상태는 브라우저 `localStorage`, 회의 주요 내용은 SQLite(서버 있을 때) 또는 브라우저 보관함(서버 없을 때).
 - 모바일과 노트북 모두에서 읽히는 반응형 레이아웃.
 - 외부 라이브러리는 꼭 필요할 때만 추가한다.
 
